@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>미술가의 시간여행 · 감상 카드</title>
+<meta name="claude:search" content="미술가의 시간여행 감상 카드를 3D 미술관에서 방을 옮겨 다니며 감상하는 가상 전시관입니다. WASD로 움직이고 마우스로 시선을 돌리며, 벽에 걸린 명화에 다가가 마우스 오른쪽 키를 누르면 작품을 크게 볼 수 있습니다. 가상 미술관, 3D 갤러리 산책, 여러 전시실로 이루어진 명화 감상 공간이라고도 합니다.">
+<style>
+  :root { --ink:#2b2823; --muted:#6f6a62; --accent:#8a5a2b; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#e8ebef; color:var(--ink);
+    font-family:"Noto Serif KR","Apple SD Gothic Neo","Malgun Gothic",serif; user-select:none; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; cursor:crosshair; }
+  #cross { position:fixed; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%;
+    background:rgba(40,40,40,.7); box-shadow:0 0 0 1px rgba(255,255,255,.8); pointer-events:none; display:none; }
+  #title { position:fixed; top:14px; left:0; right:0; text-align:center; pointer-events:none; }
+  #title h1 { margin:0; font-size:15px; font-weight:600; letter-spacing:.03em; color:#2b2823;
+    text-shadow:0 1px 6px rgba(255,255,255,.9); }
+  #start { position:fixed; top:58px; left:50%; transform:translateX(-50%); background:rgba(255,255,255,.92);
+    border:1px solid #c9c2b6; border-radius:999px; padding:10px 20px; font-size:13px; cursor:pointer; color:var(--ink);
+    box-shadow:0 4px 16px rgba(0,0,0,.08); }
+  #hint { position:fixed; bottom:86px; left:50%; transform:translateX(-50%); display:none; align-items:center; gap:10px;
+    background:rgba(255,255,255,.94); border:1px solid #c9c2b6; border-radius:999px; padding:9px 18px; font-size:13px;
+    pointer-events:none; white-space:nowrap; box-shadow:0 4px 16px rgba(0,0,0,.08); }
+  #hint kbd { background:#f1ede5; border:1px solid #b9b0a1; border-radius:6px; padding:2px 8px; color:var(--accent); font-size:12px; font-family:inherit; }
+  #hint span { color:var(--muted); }
+  #help { position:fixed; left:16px; bottom:14px; font-size:12px; color:var(--muted); line-height:1.6;
+    background:rgba(255,255,255,.85); padding:8px 12px; border-radius:8px; pointer-events:none; }
+  #panel { position:fixed; right:16px; bottom:14px; font-size:12px; color:var(--muted); background:rgba(255,255,255,.9);
+    padding:10px 12px; border-radius:8px; display:flex; align-items:center; gap:10px; }
+  #panel input { width:140px; accent-color:var(--accent); }
+  #panel output { min-width:28px; text-align:right; color:var(--ink); font-variant-numeric:tabular-nums; }
+  #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted);
+    font-size:14px; pointer-events:none; }
+
+  #zoom { position:fixed; inset:0; background:#000; display:none; flex-direction:column; align-items:center;
+    justify-content:center; z-index:10; }
+  #zoom.open { display:flex; }
+  #zoom canvas { max-width:96vw; max-height:84vh; width:auto; height:auto; }
+  #zoom .cap { margin-top:10px; font-size:13px; color:#b5aa98; text-align:center; }
+  #zoom .cap b { color:#e0b97f; font-weight:600; font-size:15px; }
+  #zoom .guide { position:absolute; top:16px; left:0; right:0; text-align:center; font-size:13px; color:#d9d0bf; pointer-events:none; }
+  #zoom .guide kbd { background:#1c1915; border:1px solid #5a4d3b; border-radius:6px; padding:2px 8px; color:#e0b97f; font-family:inherit; }
+  #zoom .close { position:absolute; bottom:18px; left:50%; transform:translateX(-50%); font-size:12px; color:#d9d0bf;
+    background:rgba(28,25,21,.9); border:1px solid #5a4d3b; border-radius:8px; padding:8px 14px; cursor:pointer; }
+  #quest { position:fixed; top:14px; right:16px; width:270px; z-index:5; background:rgba(255,255,255,.94);
+    border:1px solid #d6cfc2; border-radius:12px; box-shadow:0 6px 22px rgba(0,0,0,.1); padding:14px 14px 12px;
+    font-size:12px; color:var(--muted); }
+  #quest h2 { margin:0 0 8px; font-size:14px; color:var(--ink); font-weight:600; }
+  #quest .sum { display:flex; justify-content:space-between; align-items:baseline; padding-bottom:10px;
+    border-bottom:1px solid #e3ddd1; margin-bottom:8px; }
+  #quest .sum .big { font-size:20px; color:var(--accent); font-weight:600; font-variant-numeric:tabular-nums; }
+  #quest .sum .big small { font-size:12px; color:var(--muted); font-weight:400; }
+  #quest .unseen b { color:var(--ink); font-variant-numeric:tabular-nums; }
+  #qlist { list-style:none; margin:0; padding:0; min-height:250px; }
+  #qlist li { display:flex; gap:8px; align-items:flex-start; padding:7px 0; border-bottom:1px dashed #e3ddd1; }
+  #qlist .chk { flex:0 0 18px; height:18px; border-radius:4px; background:var(--accent); color:#fff;
+    font-size:12px; line-height:18px; text-align:center; margin-top:1px; }
+  #qlist .no { color:var(--muted); min-width:24px; font-variant-numeric:tabular-nums; }
+  #qlist .t { color:var(--ink); font-size:13px; line-height:1.35; }
+  #qlist .a { display:block; color:var(--muted); font-size:11px; }
+  #qlist .empty { color:var(--muted); font-size:12px; padding:14px 0; border:none; line-height:1.5; }
+  #qpager { display:flex; align-items:center; justify-content:space-between; margin-top:8px; padding-top:8px;
+    border-top:1px solid #e3ddd1; }
+  #qpager button { font-size:12px; padding:5px 12px; border-radius:7px; border:1px solid #c9c2b6;
+    background:#fff; color:var(--ink); cursor:pointer; }
+  #qpager button:disabled { opacity:.35; cursor:default; }
+  #qpage { font-variant-numeric:tabular-nums; color:var(--muted); }
+  @media (max-width:600px) {
+    #help { display:none; }
+    #panel input { width:90px; }
+    #quest { width:200px; top:10px; right:10px; padding:10px; }
+    #qlist { min-height:0; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cross"></div>
+
+<div id="title"><h1>미술가의 시간여행 · 감상 카드</h1></div>
+<div id="loading">전시실을 준비하는 중…</div>
+<button id="start" type="button">클릭하면 시점 조작 시작 (Esc로 해제)</button>
+
+<div id="hint"><kbd>마우스 오른쪽 키</kbd><span id="hintText">가까이 보기</span></div>
+
+<div id="help">
+  W A S D 이동 · Shift 빠르게 · 문을 지나 다음 전시실로<br>
+  마우스로 시선 조정 · 그림에 가까이 가서 오른쪽 클릭으로 크게 보기
+</div>
+
+<div id="panel">
+  <label for="sens">화면 감도</label>
+  <input id="sens" type="range" min="0.2" max="3" step="0.1" value="1">
+  <output id="sensOut">1.0</output>
+</div>
+
+<div id="quest">
+  <h2>관람 퀘스트</h2>
+  <div class="sum">
+    <div class="big"><span id="seenCount">0</span><small> / 60 작품 감상</small></div>
+    <div class="unseen">못 본 작품 <b id="unseenCount">60</b>개</div>
+  </div>
+  <ul id="qlist"></ul>
+  <div id="qpager">
+    <button id="qprev" type="button">이전</button>
+    <span id="qpage">0 / 0</span>
+    <button id="qnext" type="button">다음</button>
+  </div>
+</div>
+
+<div id="zoom">
+  <div class="guide">확대해서 보는 중 · 마우스 오른쪽 키 또는 <kbd>X</kbd> 키를 누르면 전시실로 돌아갑니다</div>
+  <canvas id="zoomCanvas"></canvas>
+  <div class="cap" id="zoomCap"></div>
+  <button class="close" id="zoomClose" type="button">닫기 (마우스 오른쪽 키 · X)</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function () {
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  // Pages (1-based) that are landscape in artwork.pdf
+  const LANDSCAPE = new Set([1,5,12,18,25,26,28,38,40,51,56]);
+
+  // Placard text per page: [title, artist/place, year]
+  const WORKS = [
+    ["〈씨름도〉","각저총 벽화 · 고구려","5세기 무렵"],
+    ["〈씨름〉","김홍도","18세기 후반 · 조선"],
+    ["〈수렵도〉","무용총 벽화 · 고구려","5세기 무렵"],
+    ["〈활쏘기〉","김홍도","18세기 후반 · 조선"],
+    ["〈무용도〉 (부분)","무용총 벽화 · 고구려","5세기 무렵"],
+    ["〈쌍검대무〉","신윤복","18세기 말~19세기 초 · 조선"],
+    ["〈자화상〉","윤두서","1710년경 · 조선"],
+    ["〈푸른 두루마기를 입은 자화상〉","이쾌대","1948~49년경 · 한국"],
+    ["〈공기놀이〉","윤덕희","18세기 · 조선"],
+    ["〈공기놀이〉","장욱진","1938년 · 한국"],
+    ["〈빨래터〉","김홍도","18세기 후반 · 조선"],
+    ["〈빨래터〉","박수근","1950년대 · 한국"],
+    ["〈길쌈〉","김홍도","18세기 후반 · 조선"],
+    ["〈절구질하는 여인〉","박수근","1950년대 · 한국"],
+    ["〈나룻배〉","김홍도","18세기 후반 · 조선"],
+    ["〈피난열차〉","김환기","1951년 · 한국"],
+    ["〈행상〉","김홍도","18세기 후반 · 조선"],
+    ["〈길 떠나는 가족〉","이중섭","1954년 · 한국"],
+    ["〈연당의 여인〉","신윤복","1800년경 · 조선"],
+    ["〈길례언니〉","천경자","1973년 · 한국"],
+    ["〈식전 기도〉","얀 스테인","1660년 · 네덜란드"],
+    ["〈감자 먹는 사람들〉","반 고흐","1885년 · 네덜란드"],
+    ["〈시녀들〉","벨라스케스","1656년 · 스페인"],
+    ["〈시녀들〉","피카소","1957년 · 스페인 출신 화가"],
+    ["〈키테라섬의 순례〉","와토","1717년 · 프랑스"],
+    ["〈그랑드자트섬의 일요일 오후〉","쇠라","1884~86년 · 프랑스"],
+    ["〈1808년 5월 3일〉","고야","1814년 · 스페인"],
+    ["〈게르니카〉","피카소","1937년 · 스페인"],
+    ["〈서당〉","김홍도","18세기 후반 · 조선"],
+    ["〈어린 여교사〉","샤르댕","1735~37년경 · 프랑스"],
+    ["〈고누놀이〉","김홍도","18세기 후반 · 조선"],
+    ["〈팽이 돌리는 소년〉","샤르댕","1738년 · 프랑스"],
+    ["〈대장간〉","김홍도","18세기 후반 · 조선"],
+    ["〈철공소〉","조지프 라이트","1772년 · 영국"],
+    ["〈우물가〉","김홍도","18세기 후반 · 조선"],
+    ["〈물항아리를 든 소녀들〉","고야","1791~92년 · 스페인"],
+    ["〈신행〉","김홍도","18세기 후반 · 조선"],
+    ["〈결혼식〉","고야","1791~92년 · 스페인"],
+    ["〈타작〉","김홍도","18세기 후반 · 조선"],
+    ["〈타작마당(여름)〉","고야","1786~87년 · 스페인"],
+    ["〈단오풍정〉","신윤복","18세기 말~19세기 초 · 조선"],
+    ["〈그네〉","프라고나르","1767년 · 프랑스"],
+    ["〈월하정인〉","신윤복","18세기 말 · 조선"],
+    ["〈아침 산책〉","게인즈버러","1785년 · 영국"],
+    ["〈미인도〉","신윤복","18세기 말~19세기 초 · 조선"],
+    ["〈비드로를 부는 여인〉","기타가와 우타마로","1790년대 초 · 일본"],
+    ["〈자화상〉","강세황","1782년 · 조선"],
+    ["〈밀짚모자를 쓴 자화상〉","비제 르브룅","1782년 · 프랑스"],
+    ["〈한강주교환어도〉 (부분)","화성능행도 병풍 · 조선","1795년 행차"],
+    ["〈알프스를 넘는 나폴레옹〉","다비드","1801년 · 프랑스"],
+    ["〈가나가와 해변의 높은 파도〉","가쓰시카 호쿠사이","1831년경 · 일본"],
+    ["〈눈보라: 항구 어귀의 증기선〉","터너","1842년 · 영국"],
+    ["〈오하시 다리의 소나기〉","우타가와 히로시게","1857년 · 일본"],
+    ["〈빗속의 다리(히로시게 모작)〉","반 고흐","1887년 · 프랑스 파리"],
+    ["〈이삭 줍는 여인들〉","밀레","1857년 · 프랑스"],
+    ["〈볼가강의 배 끄는 인부들〉","레핀","1870~73년 · 러시아"],
+    ["〈자화상〉","나혜석","1928년경 · 한국"],
+    ["〈벨벳 드레스를 입은 자화상〉","프리다 칼로","1926년 · 멕시코"],
+    ["〈남향집〉","오지호","1939년 · 한국"],
+    ["〈아메리칸 고딕〉","그랜트 우드","1930년 · 미국"]
+  ];
+
+  const N = WORKS.length;                  // 60 works
+  const PER_ROOM = 12;                     // 6 per side wall
+  const ROOM_COUNT = Math.ceil(N / PER_ROOM); // 5 rooms
+  const ROOM_W = 12;                       // width (x), half = 6
+  const HALF_W = ROOM_W / 2;
+  const ROOM_L = 16;                       // length (z) of each room
+  const WALL_H = 6;
+  const DOOR_HALF = 1.5;                   // doorway half-width
+  const DOOR_H = 3.6;                      // doorway height
+  const Z_START = 0;                       // entrance wall
+  const Z_END = -ROOM_L * ROOM_COUNT;      // far wall
+  const SPACING = 2.1;
+  const HANG_Y = 2.0;
+  const EYE = 1.6;
+  const REACH = 9;
+  const LOAD_DIST = 22;
+  const SIZE = {
+    p: { w: 1.55, h: 2.2 },
+    l: { w: 2.6,  h: 1.84 }
+  };
+
+  const canvas = document.getElementById("c");
+  const hint = document.getElementById("hint");
+  const hintText = document.getElementById("hintText");
+  const cross = document.getElementById("cross");
+  const startBtn = document.getElementById("start");
+  const loading = document.getElementById("loading");
+  const sensEl = document.getElementById("sens");
+  const sensOut = document.getElementById("sensOut");
+  const zoomEl = document.getElementById("zoom");
+  const zoomCanvasHost = document.getElementById("zoomCanvas");
+  const zoomCap = document.getElementById("zoomCap");
+  const qlist = document.getElementById("qlist");
+  const qprev = document.getElementById("qprev");
+  const qnext = document.getElementById("qnext");
+  const qpage = document.getElementById("qpage");
+  const seenCountEl = document.getElementById("seenCount");
+  const unseenCountEl = document.getElementById("unseenCount");
+  const QPAGE_SIZE = 5;
+
+  // ---------- quest: works seen so far, in viewing order ----------
+  let seenOrder = [];                 // work indices, in the order they were seen
+  const seenSet = new Set();
+  const dwell = new Array(N).fill(0); // seconds each work has been in view
+  let qPage = 0;
+  try {
+    const saved = JSON.parse(localStorage.getItem("gallery-seen") || "[]");
+    if (Array.isArray(saved)) for (const v of saved) if (Number.isInteger(v) && v >= 0 && v < N && !seenSet.has(v)) { seenSet.add(v); seenOrder.push(v); }
+  } catch (e) {}
+
+  function saveSeen() {
+    try { localStorage.setItem("gallery-seen", JSON.stringify(seenOrder)); } catch (e) {}
+  }
+
+  function markSeen(i) {
+    if (seenSet.has(i)) return;
+    seenSet.add(i);
+    seenOrder.push(i);
+    saveSeen();
+    renderQuest();
+  }
+
+  function renderQuest() {
+    const total = seenOrder.length;
+    seenCountEl.textContent = total;
+    unseenCountEl.textContent = N - total;
+    const pages = Math.max(1, Math.ceil(total / QPAGE_SIZE));
+    qPage = Math.min(qPage, pages - 1);
+    qlist.innerHTML = "";
+    if (total === 0) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = "아직 본 작품이 없습니다. 전시실을 걸으며 명화를 바라보세요.";
+      qlist.appendChild(li);
+    } else {
+      const start = qPage * QPAGE_SIZE;
+      const slice = seenOrder.slice(start, start + QPAGE_SIZE);
+      slice.forEach((i, idx) => {
+        const li = document.createElement("li");
+        const [t, a, y] = WORKS[i];
+        li.innerHTML =
+          '<span class="chk">✓</span>' +
+          '<span class="no">' + (start + idx + 1) + '</span>' +
+          '<span class="t">' + t + '<span class="a">' + a + ' · ' + y + '</span></span>';
+        qlist.appendChild(li);
+      });
+    }
+    qpage.textContent = (qPage + 1) + " / " + pages;
+    qprev.disabled = qPage <= 0;
+    qnext.disabled = qPage >= pages - 1;
+  }
+
+  qprev.addEventListener("click", () => { qPage = Math.max(0, qPage - 1); renderQuest(); });
+  qnext.addEventListener("click", () => { qPage += 1; renderQuest(); });
+
+  // a work counts as seen after about 1.2 s in view (within 14 m), or once it is opened close up
+  const frustum = new THREE.Frustum();
+  const projScreen = new THREE.Matrix4();
+  const SEE_DIST = 14, SEE_TIME = 1.2;
+
+  function updateSeen(dt) {
+    camera.updateMatrixWorld();
+    projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(projScreen);
+    for (const p of paintings) {
+      if (seenSet.has(p.i)) continue;
+      const dx = p.group.position.x - camera.position.x, dz = p.group.position.z - camera.position.z;
+      if (Math.hypot(dx, dz) > SEE_DIST) continue;
+      if (frustum.intersectsObject(p.mesh)) {
+        dwell[p.i] += dt;
+        if (dwell[p.i] >= SEE_TIME) markSeen(p.i);
+      }
+    }
+  }
+
+  // ---------- state ----------
+  let pdf = null;
+  let locked = false;
+  let dragging = false, dragX = 0, dragY = 0;
+  let zoomOpen = false;
+  let target = null;
+  let mouseNDC = null;
+  const keys = {};
+  let yaw = 0, pitch = 0;
+  const paintings = [];
+  const paintMeshes = [];
+
+  let sens = 1;
+  try { sens = parseFloat(localStorage.getItem("gallery-sens")) || 1; } catch (e) {}
+  sensEl.value = sens;
+  sensOut.textContent = sens.toFixed(1);
+
+  // ---------- three.js setup ----------
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xe8ebef);
+  scene.fog = new THREE.Fog(0xe8ebef, 45, 120);
+
+  const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 250);
+  camera.rotation.order = "YXZ";
+  camera.position.set(0, EYE, -1.2);
+
+  // bright gallery lighting
+  scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cfc2, 0.7));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.45);
+  sun.position.set(4, 12, -10);
+  scene.add(sun);
+
+  // ---------- materials ----------
+  function oakTexture() {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    for (let y = 0; y < 256; y += 32) {
+      g.fillStyle = (y / 32) % 2 ? "#d9bb8c" : "#cfae7c";
+      g.fillRect(0, y, 256, 32);
+    }
+    g.strokeStyle = "rgba(120,85,45,0.25)"; g.lineWidth = 1;
+    for (let y = 0; y < 256; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+  const floorTex = oakTexture();
+  floorTex.repeat.set(3, (Z_START - Z_END) / 6);
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.9 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.5 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a1d12, roughness: 0.6 });
+  const benchMat = new THREE.MeshStandardMaterial({ color: 0x6b5a48, roughness: 0.7 });
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff6e4 });
+
+  // ---------- architecture ----------
+  function box(w, h, d, mat, x, y, z) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    scene.add(m);
+    return m;
+  }
+  function plane(w, h, mat, x, y, z, rotX, rotY) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rotX || 0, rotY || 0, 0);
+    scene.add(m);
+    return m;
+  }
+  const T = 0.2; // wall thickness
+
+  const totalLen = Z_START - Z_END;
+  const zMid = (Z_START + Z_END) / 2;
+
+  // floor and ceiling
+  plane(ROOM_W, totalLen, new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55 }),
+        0, 0, zMid, -Math.PI / 2, 0);
+  plane(ROOM_W, totalLen, ceilMat, 0, WALL_H, zMid, Math.PI / 2, 0);
+
+  // side walls
+  box(T, WALL_H, totalLen, wallMat, -HALF_W, WALL_H / 2, zMid);
+  box(T, WALL_H, totalLen, wallMat,  HALF_W, WALL_H / 2, zMid);
+  // entrance and far walls
+  box(ROOM_W, WALL_H, T, wallMat, 0, WALL_H / 2, Z_START);
+  box(ROOM_W, WALL_H, T, wallMat, 0, WALL_H / 2, Z_END);
+
+  // cross walls with doorways between rooms
+  const doorZs = [];
+  for (let r = 1; r < ROOM_COUNT; r++) {
+    const z = -r * ROOM_L;
+    doorZs.push(z);
+    const segW = HALF_W - DOOR_HALF;
+    box(segW, WALL_H, T, wallMat, -(DOOR_HALF + segW / 2), WALL_H / 2, z);
+    box(segW, WALL_H, T, wallMat,  (DOOR_HALF + segW / 2), WALL_H / 2, z);
+    box(DOOR_HALF * 2, WALL_H - DOOR_H, T, wallMat, 0, DOOR_H + (WALL_H - DOOR_H) / 2, z);
+  }
+
+  // ---------- rooms: rails, spot heads, benches ----------
+  const washTex = (() => {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr.addColorStop(0, "rgba(255,244,220,0.9)");
+    gr.addColorStop(1, "rgba(255,244,220,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  })();
+  const washMat = new THREE.MeshBasicMaterial({ map: washTex, transparent: true, opacity: 0.35, depthWrite: false });
+
+  for (let r = 0; r < ROOM_COUNT; r++) {
+    const zc = -r * ROOM_L - ROOM_L / 2;
+    // ceiling tracks along both walls
+    box(0.08, 0.08, ROOM_L - 1, railMat, -(HALF_W - 0.8), WALL_H - 0.5, zc);
+    box(0.08, 0.08, ROOM_L - 1, railMat,  (HALF_W - 0.8), WALL_H - 0.5, zc);
+    // bench in the middle of the room
+    box(2.6, 0.42, 0.55, benchMat, 0, 0.21, zc);
+  }
+
+  // ---------- placards ----------
+  function placardTexture(title, artist, year) {
+    const c = document.createElement("canvas");
+    c.width = 512; c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#faf8f3"; g.fillRect(0, 0, 512, 128);
+    g.strokeStyle = "#b9b0a1"; g.lineWidth = 3; g.strokeRect(2, 2, 508, 124);
+    g.textAlign = "center"; g.textBaseline = "middle";
+    const fit = (txt, font, max) => {
+      g.font = font;
+      let s = txt;
+      while (g.measureText(s).width > max && s.length > 1) s = s.slice(0, -1);
+      return s === txt ? txt : s + "…";
+    };
+    const f1 = 'bold 36px "Noto Serif KR", serif', f2 = '26px "Noto Serif KR", serif', f3 = '22px "Noto Serif KR", serif';
+    g.fillStyle = "#2b2823"; g.font = f1; g.fillText(fit(title, f1, 480), 256, 36);
+    g.fillStyle = "#4a443c"; g.font = f2; g.fillText(fit(artist, f2, 480), 256, 72);
+    g.fillStyle = "#7d766b"; g.font = f3; g.fillText(fit(year, f3, 480), 256, 104);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  // ---------- paintings ----------
+  for (let i = 0; i < N; i++) {
+    const land = LANDSCAPE.has(i + 1);
+    const { w, h } = land ? SIZE.l : SIZE.p;
+    const r = Math.floor(i / PER_ROOM);
+    const j = i % PER_ROOM;
+    const side = j % 2 === 0 ? -1 : 1;
+    const k = Math.floor(j / 2);                    // 0..5
+    const zc = -r * ROOM_L - ROOM_L / 2;
+    const z = zc + (k - 2.5) * SPACING;
+    const x = side * (HALF_W - 0.12);
+    const rotY = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+
+    const group = new THREE.Group();
+    group.position.set(x, HANG_Y, z);
+    group.rotation.y = rotY;
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.06), frameMat);
+    frame.position.set(0, 0, 0.03);
+    group.add(frame);
+
+    const matPainting = new THREE.MeshBasicMaterial({ color: 0xd9d4ca });   // placeholder
+    const paint = new THREE.Mesh(new THREE.PlaneGeometry(w, h), matPainting);
+    paint.position.set(0, 0, 0.07);
+    paint.userData.i = i;
+    group.add(paint);
+    paintMeshes.push(paint);
+
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, 0.225),
+      new THREE.MeshBasicMaterial({ map: placardTexture(WORKS[i][0], WORKS[i][1], WORKS[i][2]) })
+    );
+    plate.position.set(0, -h / 2 - 0.34, 0.072);
+    group.add(plate);
+
+    // soft wash of light on the wall above the work
+    const wash = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.0), washMat);
+    wash.position.set(0, h / 2 + 0.55, 0.012);
+    group.add(wash);
+
+    // track spot head above the work
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.26, 12), railMat);
+    head.position.set(0, h / 2 + 0.95, 0.15);
+    head.rotation.x = Math.PI / 2 - 0.35;
+    group.add(head);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), lightMat);
+    lens.position.set(0, h / 2 + 0.95 - 0.1, 0.15 + 0.11);
+    group.add(lens);
+
+    scene.add(group);
+    paintings.push({ i, mesh: paint, mat: matPainting, group, w, h, requested: false });
+  }
+
+  // ---------- pdf rendering ----------
+  async function renderPage(i, maxSide) {
+    const page = await pdf.getPage(i + 1);
+    const base = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: maxSide / Math.max(base.width, base.height) });
+    const c = document.createElement("canvas");
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    return c;
+  }
+
+  const queue = [];
+  let busy = false;
+  function enqueue(p) {
+    if (p.requested) return;
+    p.requested = true;
+    queue.push(p);
+    pump();
+  }
+  async function pump() {
+    if (busy || !pdf) return;
+    busy = true;
+    while (queue.length) {
+      const p = queue.shift();
+      try {
+        const c = await renderPage(p.i, 640);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.anisotropy = 4;
+        p.mat.map = tex;
+        p.mat.color.set(0xffffff);
+        p.mat.needsUpdate = true;
+      } catch (e) { /* keep placeholder */ }
+    }
+    busy = false;
+  }
+
+  // ---------- close view (one painting only) ----------
+  const hiCache = new Map();
+  async function openZoom(i) {
+    if (!pdf || zoomOpen) return;
+    zoomOpen = true;
+    markSeen(i);
+    zoomEl.classList.add("open");
+    startBtn.style.display = "none";
+    zoomCap.innerHTML = "<b>" + WORKS[i][0] + "</b><br>" + WORKS[i][1] + " · " + WORKS[i][2];
+    zoomCanvasHost.width = 1; zoomCanvasHost.height = 1;
+    let c = hiCache.get(i);
+    if (!c) {
+      try { c = await renderPage(i, 1500); hiCache.set(i, c); } catch (e) { c = null; }
+    }
+    if (!zoomOpen || !c) return;
+    zoomCanvasHost.width = c.width; zoomCanvasHost.height = c.height;
+    zoomCanvasHost.getContext("2d").drawImage(c, 0, 0);
+  }
+  function closeZoom() {
+    if (!zoomOpen) return;
+    zoomOpen = false;
+    zoomEl.classList.remove("open");
+    startBtn.style.display = locked ? "none" : "";
+  }
+  document.getElementById("zoomClose").addEventListener("click", closeZoom);
+
+  // ---------- pointer lock / look ----------
+  function requestLock() {
+    if (zoomOpen) return;
+    try { canvas.requestPointerLock(); } catch (e) {}
+  }
+  startBtn.addEventListener("click", requestLock);
+  canvas.addEventListener("mousedown", (e) => {
+    if (e.button === 0) {
+      if (!locked) requestLock();
+      dragging = !locked;
+      dragX = e.clientX; dragY = e.clientY;
+    }
+  });
+  window.addEventListener("mouseup", () => { dragging = false; });
+
+  document.addEventListener("pointerlockchange", () => {
+    locked = document.pointerLockElement === canvas;
+    startBtn.style.display = (locked || zoomOpen) ? "none" : "";
+    cross.style.display = locked && !zoomOpen ? "block" : "none";
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    mouseNDC = { x: (e.clientX / window.innerWidth) * 2 - 1, y: -(e.clientY / window.innerHeight) * 2 + 1 };
+    if (zoomOpen) return;
+    let dx = 0, dy = 0;
+    if (locked) { dx = e.movementX; dy = e.movementY; }
+    else if (dragging) { dx = e.clientX - dragX; dy = e.clientY - dragY; dragX = e.clientX; dragY = e.clientY; }
+    if (dx || dy) {
+      const k = 0.0022 * sens;
+      yaw -= dx * k;
+      pitch -= dy * k;
+      const lim = Math.PI / 2 - 0.05;
+      pitch = Math.max(-lim, Math.min(lim, pitch));
+    }
+  });
+  window.addEventListener("mouseleave", () => { mouseNDC = null; });
+
+  // Right mouse button: open the close view; press again to close it
+  window.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("mousedown", (e) => {
+    if (e.button !== 2) return;
+    if (zoomOpen) { closeZoom(); return; }
+    if (target !== null) openZoom(target);
+  });
+
+  // ---------- keyboard ----------
+  const MOVE_CODES = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"];
+  window.addEventListener("keydown", (e) => {
+    if (e.target && e.target.tagName === "INPUT") return;
+    if (e.code === "KeyX") { closeZoom(); return; }
+    if (MOVE_CODES.includes(e.code)) { keys[e.code] = true; e.preventDefault(); }
+  });
+  window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+  window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+
+  // ---------- sensitivity ----------
+  sensEl.addEventListener("input", () => {
+    sens = parseFloat(sensEl.value);
+    sensOut.textContent = sens.toFixed(1);
+    try { localStorage.setItem("gallery-sens", String(sens)); } catch (e) {}
+  });
+
+  // ---------- resize ----------
+  window.addEventListener("resize", () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // ---------- loop ----------
+  const raycaster = new THREE.Raycaster();
+  const center = new THREE.Vector2(0, 0);
+  let last = performance.now();
+
+  function updateMovement(dt) {
+    if (zoomOpen) return;
+    let mx = 0, mz = 0;
+    if (keys.KeyW || keys.ArrowUp) mz -= 1;
+    if (keys.KeyS || keys.ArrowDown) mz += 1;
+    if (keys.KeyA || keys.ArrowLeft) mx -= 1;
+    if (keys.KeyD || keys.ArrowRight) mx += 1;
+    if (mx || mz) {
+      const len = Math.hypot(mx, mz);
+      mx /= len; mz /= len;
+      const speed = (keys.ShiftLeft || keys.ShiftRight ? 5.5 : 3.2) * dt;
+      const s = Math.sin(yaw), c = Math.cos(yaw);
+      // forward = (-sin, -cos), right = (cos, -sin)
+      let nx = camera.position.x + (s * mz + c * mx) * speed;
+      let nz = camera.position.z + (c * mz - s * mx) * speed;
+
+      // side walls
+      nx = Math.max(-HALF_W + 0.7, Math.min(HALF_W - 0.7, nx));
+      // end walls
+      nz = Math.max(Z_END + 0.6, Math.min(Z_START - 0.6, nz));
+      // cross walls: only passable through a doorway
+      for (const d of doorZs) {
+        const crossing = (camera.position.z > d) !== (nz > d);
+        if (crossing && Math.abs(nx) > DOOR_HALF - 0.25) nz = camera.position.z;
+      }
+      camera.position.x = nx;
+      camera.position.z = nz;
+    }
+    camera.position.y = EYE;
+  }
+
+  function updateTarget() {
+    target = null;
+    if (zoomOpen) { hint.style.display = "none"; return; }
+    let ndc = null;
+    if (locked) ndc = center;
+    else if (mouseNDC) ndc = mouseNDC;
+    if (ndc) {
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(paintMeshes, false);
+      if (hits.length && hits[0].distance <= REACH) target = hits[0].object.userData.i;
+    }
+    if (target !== null) {
+      hintText.textContent = "가까이 보기 · " + WORKS[target][0];
+      hint.style.display = "flex";
+    } else {
+      hint.style.display = "none";
+    }
+  }
+
+  function updateLoading() {
+    const cp = camera.position;
+    for (const p of paintings) {
+      const dx = p.group.position.x - cp.x, dz = p.group.position.z - cp.z;
+      if (Math.hypot(dx, dz) < LOAD_DIST) enqueue(p);
+    }
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    updateMovement(dt);
+    camera.rotation.set(pitch, yaw, 0, "YXZ");
+    updateTarget();
+    if (pdf) updateLoading();
+    if (pdf && !zoomOpen) updateSeen(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- start ----------
+  renderQuest();
+  pdfjsLib.getDocument("artwork.pdf").promise.then((doc) => {
+    pdf = doc;
+    loading.style.display = "none";
+    updateLoading();
+  }).catch(() => {
+    loading.textContent = "작품을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+  });
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
